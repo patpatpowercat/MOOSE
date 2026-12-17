@@ -2114,7 +2114,7 @@ do
       -- Fix: every alive group of EWR_Group counted, but that set also holds the SAM prefixes, so this was true as long as any SAM lived and the
       -- "switch on a random SR/TR if no EWR is left" fallback in onbeforeStatus never fired. Now only EWR-prefix groups and EWR-role NAVYGROUPs count.
       for _, group in pairs(self.EWR_Group:GetSet()) do
-        if group and group:IsAlive() then
+        if group and group:IsAlive() and MANTIS._EmitterUp(group) then -- (a sinking picket ship still exists)
           local name = group:GetName()
           local isewr = self._navyRoles and self._navyRoles[name] == "EWR" or false
           if not isewr then
@@ -2852,9 +2852,11 @@ do
       end
     end
     -- coverage sources: every alive EWR group (incl. EWR-role ships and AWACS ships in the EWR set)
-    local sources = {}
-    local sourcenames = {} -- for the debug log
-    if self.NavalAutonomy and next(seen) then
+    -- Built lazily: only when a group actually needs the coverage check (not RED for another reason).
+    local sources, sourcenames = nil, {} -- sourcenames: for the debug log
+    local function GetSources()
+      if sources then return sources end
+      sources = {}
       -- Managed naval SAM groups cannot be their own coverage: when GREEN their
       -- radars are dark, so a "BOTH"-role group must not self-license through
       -- its EWR-set membership. Only UNMANAGED emitters count as sources:
@@ -2872,6 +2874,7 @@ do
             end
           end
         end)
+      return sources
     end
     self._navalAutonomous = self._navalAutonomous or {}
     self._navalGroupState = self._navalGroupState or {}
@@ -2888,6 +2891,7 @@ do
           local covered = false
           local coveredby = nil
           local gc = grp:GetCoordinate()
+          local sources = GetSources()
           if gc then
             for i,c in ipairs(sources) do
               if c:Get2DDistance(gc) <= self.NavalAutonomyRadius then
